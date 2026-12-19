@@ -30,6 +30,8 @@ Open **http://127.0.0.1:4173/mivue-trafficcam/**. The preview serves the generat
 
 ## CLI
 
+- [Compare two accepted CANARD snapshots for OPP changes](docs/opp-snapshot-changes.md).
+
 The CLI reads local files and needs no installed dependencies:
 
 ```sh
