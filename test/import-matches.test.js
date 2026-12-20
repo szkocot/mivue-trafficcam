@@ -141,3 +141,37 @@ test('qualified Mio heading stays visible even without independent road directio
  const result=findImportMatches({records:[record('mio',21,1,{rawBytes16To19:[50,50,0,1]})],references:[reference()]});
  assert.equal(result.rows[0].candidates[0].directionComparison.mioBearingDegrees,100);assert.equal(result.rows[0].candidates[0].directionComparison.status,'unknown');
 });
+
+test('opposite-direction OPP with ambiguous destination does not block the qualified pair',()=>{
+ const make=(id,reverse,metadata)=>{
+  const geometry={type:'LineString',coordinates:reverse?[[21.10008,52],[21.00008,52]]:[[21,52],[21.1,52]]};
+  const r=section({id,sourceId:id,namespace:'pl.gitd.canard.public-map',geometry,originalProperties:{canardDetail:{raw:{urzadzenie:{lokalizacjaNrDrogi:'902'}}},canardRoadDirection:metadata}});
+  metadata.inputKey=roadDirectionInputKey(r);return r;
+ };
+ const east=make('east',false,road([90],[],{confidence:'medium',claims:[{raw:'East',destination:'East',excluded:false,status:'resolved',bearings:[90],evidence:{method:'graph-route',wayIds:['way'],placeId:'city',snapMetres:0,routeMetres:1000,endpointOrientation:'forward',entryEndpointIndex:0,exitEndpointIndex:1,endpointBearings:[90,90]}}]}));
+ const west=make('west',true,road([],[],{confidence:'none',status:'ambiguous',claims:[{raw:'Centrum',destination:'centrum',excluded:false,status:'ambiguous',bearings:[],evidence:{method:null,wayIds:[],placeId:null,snapMetres:null},reason:'PLACE_AMBIGUOUS'}]}));
+ const records=[record('east-in',20.9999,964,{linkTargetId:'east-out',rawBytes16To19:[80,45,0,1]}),record('east-out',21.0999,9128),
+  record('west-in',21.1001,964,{linkTargetId:'west-out',rawBytes16To19:[80,135,0,1]}),record('west-out',21.0001,9128)];
+ for(const references of [[east,west],[west,east]]){
+  const {rows}=findImportMatches({records,references});
+  const e=rows.find(r=>r.id==='east'),w=rows.find(r=>r.id==='west');
+  assert.deepEqual(e.recommendedRecordIds,['east-in','east-out']);
+  assert.deepEqual(w.reviewRecordIds,['west-in','west-out']);
+  assert.equal(w.bulkSafe,false);
+  assert.equal(w.candidates.length,2);
+  assert.equal(w.candidates[0].identityVerified,false);
+ }
+ // An equally strong alternate, a different road, or an existing binding must not be overridden.
+ for(const variant of ['same-bearing','different-road','bound']){
+  const refs=structuredClone([east,west]),rs=structuredClone(records);
+  if(variant==='same-bearing')rs[2].rawBytes16To19[1]=45;
+  if(variant==='different-road'){
+   refs[1].originalProperties.canardDetail.raw.urzadzenie.lokalizacjaNrDrogi='903';
+   refs[1].originalProperties.canardRoadDirection.inputKey=roadDirectionInputKey(refs[1]);
+  }
+  if(variant==='bound')refs[1].recordIds=['east-in','east-out'];
+  const {rows}=findImportMatches({records:rs,references:refs});
+  assert.equal(rows[0].bulkSafe,false,variant);
+  assert.deepEqual(rows[1].reviewRecordIds??[],[],variant);
+ }
+});

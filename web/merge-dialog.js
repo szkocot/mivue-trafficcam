@@ -24,6 +24,7 @@ export function createMergeDialog({client,getIdentity,getReferences,onApply,onBu
     const distances=c.endpointMetres??(Number.isFinite(c.metres)?[c.metres]:[]);
     const speed=(c.records??[]).map(r=>r.decodedSpeed?.speedKmh==null?`${t('speedUnknown')} (BIN ${r.rawSpeed})`:`${r.decodedSpeed.speedKmh} km/h`).join(' / ');
     label.append(input,document.createTextNode(`${c.recordIds.join(' + ')}${distances.length?' · '+distances.map(n=>n.toFixed(1)+' m').join(' / '):''}${speed?' · '+speed:''}${c.existing?' · '+t('mergeExisting'):''}`));
+    if(row.reviewRecordIds&&same(c.recordIds,row.reviewRecordIds))label.append(el('small',' · '+t('mergeReciprocalReview')));
     if(c.directionComparison){
      const d=c.directionComparison,unknown=t('valueUnknown'),format=n=>Number.isFinite(n)?`${Math.round(n*10)/10}°`:unknown;
      const status=el('small',t(`mergeDirection_${d.status}`));status.style.display='block';label.append(status);

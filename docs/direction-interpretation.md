@@ -63,3 +63,9 @@ Released application commit: [`b6db700`](https://github.com/szkocot/mivue-traffi
 The public site serves the expected `d242d079…` snapshot. A fresh Chromium smoke using a generated synthetic BIN and the real public 811-observation CANARD snapshot passed PL/EN direction/exclusion labels, the estimated 111.2569° arrow for OPP `113414005`, saved-project reload, zero BIN edits and zero page errors. Automatic approval review rejected placing the proprietary Mio BIN into the public-site browser context; that sensitive upload was not performed. Real-Mio import/merge/byte-preservation checks were completed locally; public verification used only generated test input.
 
 CANARD's original retrieval/check time remains 2026-11-01T18:05:12.571Z. The preceding scheduled update (run `41436658027`) stopped on `CANARD_DETAIL_FETCH_FAILED` and left the accepted data intact. This release enriches that accepted source capture; it does not claim a successful new upstream detail fetch. Future missing/stale lookup identities remain explicitly unknown until refreshed.
+
+### Opposite-carriageway OPP review
+
+A geometrically plausible but direction-ambiguous CANARD section can otherwise contest a neighboring section's independently supported Mio pair. When both refer to the same road, the known route accepts one complete pair and rejects the other at its entry, and the ambiguous section's reciprocal pair is closer at both ends, the ambiguous section no longer reserves the known section's pair. The reciprocal suggestion stays unselected and requires manual confirmation. Existing bindings, source geometry, and BIN records are unchanged; in particular this does not resolve a generic destination name or verify the physical route.
+
+For CANARD OPP 90799066 and 90798287 (Gliwice / Centrum), offsets can change between Mio database versions. The rule uses the available paired endpoints and direction evidence rather than hard-coding offsets.
