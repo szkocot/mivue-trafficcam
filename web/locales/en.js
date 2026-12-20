@@ -7,6 +7,7 @@ export default {
   mergeDirectionConfidence_high: "high",
   mergeDirectionConfidence_medium: "medium",
   mergeDirectionConfidence_none: "none",
+  mergeReciprocalReview: "Suggested opposite-direction pair. Confirm manually.",
   mergeDirectionEntryOpposite: "The linked BIN entry is at the opposite endpoint from the resolved road route. Physical camera aim remains unknown.",
   roadDirectionStatus: "Road direction resolution",
   roadDirectionTravel: "Estimated vehicle travel bearing (CANARD + roads)",

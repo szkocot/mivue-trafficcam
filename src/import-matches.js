@@ -54,6 +54,50 @@ const eligibleCandidates=row=>{
  return agreed.length?agreed:row.candidates.filter(c=>c.directionComparison.status==='unknown');
 };
 
+const CANARD_NAMESPACE='pl.gitd.canard.public-map',RECIPROCAL_ENDPOINT_METRES=30;
+const roadRef=row=>row.originalProperties?.canardDetail?.raw?.urzadzenie?.lokalizacjaNrDrogi;
+const pairKey=c=>JSON.stringify(c.recordIds);
+
+// A named but ambiguous destination must not contest a well-supported pair on the
+// opposite carriageway when it has its own clearly closer, complete reciprocal pair.
+// The weaker candidate is still for review; geometry does not resolve its destination.
+function reciprocalReviews(rows){
+ const groups=new Map(),reviews=new Map();
+ for(const row of rows){
+  if(row.namespace!==CANARD_NAMESPACE||row.kind!=='section'||typeof roadRef(row)!=='string'||!roadRef(row).trim())continue;
+  for(const candidate of eligibleCandidates(row)){
+   const key=pairKey(candidate);if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push({row,candidate});
+  }
+ }
+ for(const group of groups.values()){
+  if(group.length!==2)continue;
+  const strong=group.find(x=>x.candidate.directionComparison.status==='agree');
+  const weak=group.find(x=>x.candidate.directionComparison.status==='unknown');
+  if(!strong||!weak||strong.row.boundRecordIds.length||weak.row.boundRecordIds.length)continue;
+  if(strong.row.candidates.length!==2||weak.row.candidates.length!==2||roadRef(strong.row)!==roadRef(weak.row))continue;
+  if(strong.candidate.orientation===weak.candidate.orientation||
+    strong.candidate.directionComparison.deltaDegrees>20||
+    strong.candidate.maxEndpointMetres>RECIPROCAL_ENDPOINT_METRES)continue;
+  let evidence;try{evidence=getRoadDirection(weak.row);}catch{continue;}
+  if(evidence?.status!=='ambiguous'||!evidence.claims.some(c=>!c.excluded&&c.reason==='PLACE_AMBIGUOUS')||
+    evidence.claims.some(c=>c.excluded||c.status==='resolved'))continue;
+  const other=strong.row.candidates.find(c=>c!==strong.candidate);
+  const preferred=weak.row.candidates.find(c=>c!==weak.candidate);
+  if(pairKey(other)!==pairKey(preferred)||other.directionComparison.reason!=='section-entry-opposite'||
+    preferred.directionComparison.status!=='unknown'||preferred.orientation===other.orientation||
+    preferred.orientation===weak.candidate.orientation||
+    [strong.candidate,weak.candidate,other,preferred].some(c=>c.orientationUncertain)||
+    preferred.recordIds.some(id=>strong.candidate.recordIds.includes(id))||
+    preferred.maxEndpointMetres>RECIPROCAL_ENDPOINT_METRES||
+    !preferred.endpointMetres.every((metres,i)=>metres+2<weak.candidate.endpointMetres[i]))continue;
+  const heading=preferred.directionComparison.mioBearingDegrees;
+  if(heading==null||angleDelta(heading,strong.candidate.directionComparison.mioBearingDegrees)<120)continue;
+  reviews.set(weak.row.id,preferred);
+ }
+ return reviews;
+}
+
 /** Pure geometric suggestions: callers must review identity and explicitly choose associations. */
 export function findImportMatches({records,references}){
  const active=records.filter(r=>!r.deleted&&hasPosition(r)),byId=new Map(active.map(r=>[recordId(r),r]));
@@ -101,16 +145,20 @@ export function findImportMatches({records,references}){
   row.recommendedRecordIds=[];
   return row;
  });
+ const reviews=reciprocalReviews(rows);
+ const candidatesForOwnership=row=>reviews.has(row.id)?[reviews.get(row.id)]:eligibleCandidates(row);
  const owners=new Map(),key=(namespace,id)=>JSON.stringify([namespace,id]);
- for(const row of rows)for(const id of row.boundRecordIds.length?row.boundRecordIds:eligibleCandidates(row).flatMap(c=>c.recordIds)){
+ for(const row of rows)for(const id of row.boundRecordIds.length?row.boundRecordIds:candidatesForOwnership(row).flatMap(c=>c.recordIds)){
   const k=key(row.namespace,id);if(!owners.has(k))owners.set(k,new Set());owners.get(k).add(row.id);
  }
  const summary={total:rows.length,unique:0,ambiguous:0,unmatched:0,bound:0};
  for(const row of rows){
-  const eligible=eligibleCandidates(row),roadAnnotated=Object.hasOwn(row.originalProperties,'canardRoadDirection');
+  const eligible=candidatesForOwnership(row),roadAnnotated=Object.hasOwn(row.originalProperties,'canardRoadDirection');
   row.contestedRecordIds=[...new Set(eligible.flatMap(c=>c.recordIds).filter(id=>owners.get(key(row.namespace,id))?.size>1))].sort();
   const safe=eligible.length===1&&!row.contestedRecordIds.length&&!eligible[0].orientationUncertain&&(!roadAnnotated||eligible[0].directionComparison.status==='agree');
   row.status=row.boundRecordIds.length?'bound':!row.candidates.length?'unmatched':safe?'unique':'ambiguous';
+  const review=reviews.get(row.id);
+  if(review&&!row.contestedRecordIds.length)row.reviewRecordIds=[...review.recordIds];
   row.bulkSafe=row.status==='unique';if(row.bulkSafe)row.recommendedRecordIds=[...eligible[0].recordIds];summary[row.status]++;
  }
  return {rows,summary};

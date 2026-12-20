@@ -7,6 +7,7 @@ export default {
   mergeDirectionConfidence_high: "wysoka",
   mergeDirectionConfidence_medium: "średnia",
   mergeDirectionConfidence_none: "brak",
+  mergeReciprocalReview: "Sugerowana para w przeciwnym kierunku. Wymaga ręcznego potwierdzenia.",
   mergeDirectionEntryOpposite: "Wejście powiązanego odcinka BIN jest przy przeciwnym końcu niż ustalona trasa po drodze. Fizyczny azymut kamery pozostaje nieznany.",
   roadDirectionStatus: "Rozpoznanie kierunku drogi",
   roadDirectionTravel: "Szacowany kierunek jazdy (CANARD + drogi)",
