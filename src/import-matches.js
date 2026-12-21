@@ -60,7 +60,7 @@ const pairKey=c=>JSON.stringify(c.recordIds);
 
 // A named but ambiguous destination must not contest a well-supported pair on the
 // opposite carriageway when it has its own clearly closer, complete reciprocal pair.
-// The weaker candidate is still for review; geometry does not resolve its destination.
+// Preserve the confirmed side as evidence for joint, tightly bounded association.
 function reciprocalReviews(rows){
  const groups=new Map(),reviews=new Map();
  for(const row of rows){
@@ -74,7 +74,9 @@ function reciprocalReviews(rows){
   if(group.length!==2)continue;
   const strong=group.find(x=>x.candidate.directionComparison.status==='agree');
   const weak=group.find(x=>x.candidate.directionComparison.status==='unknown');
-  if(!strong||!weak||strong.row.boundRecordIds.length||weak.row.boundRecordIds.length)continue;
+  if(!strong||!weak||weak.row.boundRecordIds.length)continue;
+  const bound=strong.row.boundRecordIds;
+  if(bound.length&&(bound.length!==2||!strong.candidate.recordIds.every(id=>bound.includes(id))))continue;
   if(strong.row.candidates.length!==2||weak.row.candidates.length!==2||roadRef(strong.row)!==roadRef(weak.row))continue;
   if(strong.candidate.orientation===weak.candidate.orientation||
     strong.candidate.directionComparison.deltaDegrees>20||
@@ -93,7 +95,7 @@ function reciprocalReviews(rows){
     !preferred.endpointMetres.every((metres,i)=>metres+2<weak.candidate.endpointMetres[i]))continue;
   const heading=preferred.directionComparison.mioBearingDegrees;
   if(heading==null||angleDelta(heading,strong.candidate.directionComparison.mioBearingDegrees)<120)continue;
-  reviews.set(weak.row.id,preferred);
+  reviews.set(weak.row.id,{candidate:preferred,anchorId:strong.row.id,anchorRecordIds:strong.candidate.recordIds});
  }
  return reviews;
 }
@@ -146,7 +148,7 @@ export function findImportMatches({records,references}){
   return row;
  });
  const reviews=reciprocalReviews(rows);
- const candidatesForOwnership=row=>reviews.has(row.id)?[reviews.get(row.id)]:eligibleCandidates(row);
+ const candidatesForOwnership=row=>reviews.has(row.id)?[reviews.get(row.id).candidate]:eligibleCandidates(row);
  const owners=new Map(),key=(namespace,id)=>JSON.stringify([namespace,id]);
  for(const row of rows)for(const id of row.boundRecordIds.length?row.boundRecordIds:candidatesForOwnership(row).flatMap(c=>c.recordIds)){
   const k=key(row.namespace,id);if(!owners.has(k))owners.set(k,new Set());owners.get(k).add(row.id);
@@ -158,7 +160,10 @@ export function findImportMatches({records,references}){
   const safe=eligible.length===1&&!row.contestedRecordIds.length&&!eligible[0].orientationUncertain&&(!roadAnnotated||eligible[0].directionComparison.status==='agree');
   row.status=row.boundRecordIds.length?'bound':!row.candidates.length?'unmatched':safe?'unique':'ambiguous';
   const review=reviews.get(row.id);
-  if(review&&!row.contestedRecordIds.length)row.reviewRecordIds=[...review.recordIds];
+  if(review&&!row.contestedRecordIds.length){
+   row.reviewRecordIds=[...review.candidate.recordIds];
+   row.reciprocalAnchor={id:review.anchorId,recordIds:[...review.anchorRecordIds]};
+  }
   row.bulkSafe=row.status==='unique';if(row.bulkSafe)row.recommendedRecordIds=[...eligible[0].recordIds];summary[row.status]++;
  }
  return {rows,summary};

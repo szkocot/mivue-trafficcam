@@ -15,7 +15,7 @@ import {createCountryExportController} from '../src/country-export.js';
 import {createCountryCache} from './country-cache.js';
 import {countryFail} from '../src/country-data.js';
 
-// Only complete, uncontested CANARD pairs with independent directional evidence.
+// Complete CANARD pairs need directional evidence or an independently confirmed opposite side.
 async function autoBindHostedSections(project,batch){
   const references=referenceView(project);
   const incoming=new Set(batch.observations.filter(o=>o.kind==='section').map(o=>o.sourceId));
@@ -23,13 +23,26 @@ async function autoBindHostedSections(project,batch){
   if(!eligible.size)return [];
   const {records}=await projectView(project);
   const {rows}=findImportMatches({records,references:references.filter(r=>r.namespace===CANARD_NAMESPACE&&r.kind==='section')});
-  return rows.flatMap(row=>{
-    if(!eligible.has(row.id)||!row.bulkSafe||row.recommendedRecordIds?.length!==2)return [];
-    const pair=row.candidates.find(c=>c.recordIds.every((id,i)=>id===row.recommendedRecordIds[i]));
+  const exactPair=(a,b)=>a?.length===2&&b?.length===2&&a.every(id=>b.includes(id));
+  const resolve=(row,recordIds)=>({namespace:row.namespace,sourceId:row.sourceId,action:'bind',recordIds});
+  const direct=new Map(rows.flatMap(row=>{
+    if(!eligible.has(row.id)||!row.bulkSafe)return [];
+    const pair=row.candidates.find(c=>exactPair(c.recordIds,row.recommendedRecordIds));
     const direction=pair?.directionComparison;
     if(direction?.status!=='agree'||direction.deltaDegrees>20||pair.maxEndpointMetres>30)return [];
-    return [{namespace:row.namespace,sourceId:row.sourceId,action:'bind',recordIds:pair.recordIds}];
+    return [[row.id,resolve(row,pair.recordIds)]];
+  }));
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  const reciprocal=rows.flatMap(row=>{
+    if(!eligible.has(row.id)||direct.has(row.id)||!row.reciprocalAnchor||row.reviewRecordIds?.length!==2)return [];
+    const {id,recordIds}=row.reciprocalAnchor,anchor=byId.get(id);
+    // The matcher established two distinct pairs on the same road, opposite entry and
+    // stronger proximity at both ends. Require the exact qualified side, not just a nearby binding.
+    if(!anchor||anchor.contestedRecordIds.length||
+      !(exactPair(direct.get(id)?.recordIds,recordIds)||exactPair(anchor.boundRecordIds,recordIds)))return [];
+    return [resolve(row,row.reviewRecordIds)];
   });
+  return [...direct.values(),...reciprocal];
 }
 
 export function createWorkerSession({loadCountryData}={}){
