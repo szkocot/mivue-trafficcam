@@ -15,6 +15,23 @@ import {createCountryExportController} from '../src/country-export.js';
 import {createCountryCache} from './country-cache.js';
 import {countryFail} from '../src/country-data.js';
 
+// Only complete, uncontested CANARD pairs with independent directional evidence.
+async function autoBindHostedSections(project,batch){
+  const references=referenceView(project);
+  const incoming=new Set(batch.observations.filter(o=>o.kind==='section').map(o=>o.sourceId));
+  const eligible=new Set(references.filter(r=>r.namespace===CANARD_NAMESPACE&&incoming.has(r.sourceId)&&r.disposition==='auto'&&!r.recordIds.length).map(r=>r.id));
+  if(!eligible.size)return [];
+  const {records}=await projectView(project);
+  const {rows}=findImportMatches({records,references:references.filter(r=>r.namespace===CANARD_NAMESPACE&&r.kind==='section')});
+  return rows.flatMap(row=>{
+    if(!eligible.has(row.id)||!row.bulkSafe||row.recommendedRecordIds?.length!==2)return [];
+    const pair=row.candidates.find(c=>c.recordIds.every((id,i)=>id===row.recommendedRecordIds[i]));
+    const direction=pair?.directionComparison;
+    if(direction?.status!=='agree'||direction.deltaDegrees>20||pair.maxEndpointMetres>30)return [];
+    return [{namespace:row.namespace,sourceId:row.sourceId,action:'bind',recordIds:pair.recordIds}];
+  });
+}
+
 export function createWorkerSession({loadCountryData}={}){
   let history=null,sessionId=null,queue=Promise.resolve(),cached=null;
   const countryCache=createCountryCache({baseUrl:new URL('../',import.meta.url)}),loadCountries=loadCountryData??(opts=>countryCache.load(opts));
@@ -67,6 +84,17 @@ export function createWorkerSession({loadCountryData}={}){
         if(payload.enableSync!==undefined&&typeof payload.enableSync!=='boolean')throw Object.assign(new Error('Invalid sync setting'),{code:'INVALID_IMPORT'});
         const hosted=await validateSnapshot(payload.bytes,payload.manifest);
         const result=await reconcile(candidate,hosted.batch);candidate=result.project;summary=result.summary;
+        const resolutions=await autoBindHostedSections(candidate,hosted.batch);
+        summary.autoMerged=resolutions.length;
+        if(resolutions.length){
+          // Reconcile bound metadata once, so applying the same snapshot again is a no-op.
+          const stable=await reconcile(await resolveImports(candidate,resolutions),hosted.batch);
+          candidate=stable.project;
+          const changed=new Set(resolutions.map(r=>r.sourceId));
+          const byId=new Map(stable.summary.items.filter(r=>changed.has(r.sourceId)).map(r=>[r.sourceId,r]));
+          summary.items=summary.items.map(r=>byId.get(r.sourceId)??r);
+          summary.referenceOnly-=resolutions.length;
+        }
         const sources=candidate.ingestion.sources.map(s=>s.namespace===CANARD_NAMESPACE?{...s,notices:hosted.notices,syncEnabled:payload.enableSync??s.syncEnabled??false}:s);
         if(canonical(sources)!==canonical(candidate.ingestion.sources))candidate=applyImportTransaction(candidate,{ingestion:{...candidate.ingestion,sources}});
       }else{

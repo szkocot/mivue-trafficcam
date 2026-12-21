@@ -144,3 +144,21 @@ test('CANARD minimum car speed survives hosted import, PL/EN details, reload and
  // Project/reference persistence is verified by the worker/codec tests; inspect the live retained evidence here.
  expect(JSON.stringify(project)).toContain('minimum-passenger-car-any-time-any-direction');
 });
+
+test('CANARD import displays confirmed OPPs without opening the review',async({page})=>{
+ const {makeAutoOppFixture}=await import('../helpers/canard-auto-opp-fixture.js');
+ const {entry,records}=await makeAutoOppFixture();
+ await routes(page,()=>entry);await page.goto('/mivue-trafficcam/');
+ await page.getByRole('button',{name:'EN',exact:true}).click();
+ await openFixture(page,records);await expect(page.getByTestId('canard-status')).toContainText('Ready');
+ await page.getByRole('button',{name:'Import',exact:true}).click();
+ await page.getByRole('button',{name:'Import CANARD snapshot',exact:true}).click();
+ await expect(page.getByTestId('import-summary')).toContainText('OPP sections matched automatically: 1');
+ await page.getByRole('button',{name:'Fit all records',exact:true}).click();
+ await expect(page.locator('.legend')).toContainText('Merged with source (blue): 2');
+ await expect(page.getByTestId('reference-row')).toHaveCount(3);
+ await expect(page.getByRole('region',{name:'CANARD',exact:true}).getByRole('button',{name:'Review matches'})).toBeEnabled();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(page.getByTestId('reference-row')).toHaveCount(0);
+ await expect(page.locator('.legend')).toContainText('Merged with source (blue): 0');
+});
