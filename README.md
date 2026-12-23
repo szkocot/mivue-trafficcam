@@ -67,6 +67,6 @@ Contributor/agent guidance: [AGENTS.md](AGENTS.md).
 
 ## License and use
 
-No project-wide software license is currently declared in this repository. Third-party libraries and imported datasets retain their own licenses and attribution requirements; do not assume permission to redistribute Mio databases or firmware.
+The project's original code is licensed under the [MIT License](LICENSE). Third-party libraries and imported datasets retain their own licenses and attribution requirements; see [Sources and reuse](docs/source-access.md) and [LICENSES](LICENSES/). The MIT license does not grant permission to redistribute Mio databases or firmware.
 
 **Experimental, unofficial software: use at your own risk.** Back up original files before editing. Incorrect data or incompatible output may cause missing alerts, device problems or data loss. Follow posted signs and traffic rules; this project is not affiliated with or endorsed by Mio or MiVue.
